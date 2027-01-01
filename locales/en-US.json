@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "code": "en-US",
+    "name": "English (US)",
+    "audio_priority": ["en-us", "en"],
+    "audio_iso639_2": "eng",
+    "audio_track_title": "English"
+  },
+  "nav": {
+    "downloads": "Download Media",
+    "history": "History",
+    "settings": "Settings",
+    "logs": "Logs"
+  },
+  "sidebar": {
+    "language_system": "System",
+    "binaries_title": "Binary Status",
+    "update_ytdlp": "Update yt-dlp"
+  },
+  "quick_add": {
+    "placeholder": "Paste URLs or drop a .txt file...",
+    "import_txt": "Import .txt",
+    "add_queue": "Add",
+    "start_all": "Start All",
+    "pause_all": "Pause All",
+    "clear_done": "Clear Done"
+  },
+  "modes": {
+    "best_vp9": "Best quality (VP9)",
+    "1080_h264": "Up to 1080p (H.264)",
+    "audio_mp3": "Audio only (MP3)",
+    "yt_thumbs": "YouTube Thumbnails"
+  },
+  "audio": {
+    "preferred": "Preferred language",
+    "original": "Original audio"
+  },
+  "modals": {
+    "playlist_title": "Video inside a playlist",
+    "playlist_only_video": "This video only",
+    "playlist_full": "Entire playlist",
+    "apply_batch": "Apply to all in this batch",
+    "missing_audio_title": "Preferred audio language not found",
+    "missing_audio_body": "No {lang} audio track was found for this item.",
+    "detected_langs": "Detected languages",
+    "download_original": "Download original audio",
+    "yes_to_all": "Yes to all in batch",
+    "skip_item": "Skip item",
+    "replace_title": "Replace existing file?",
+    "replace_body": "The current file will only be replaced after the new version is validated."
+  },
+  "settings": {
+    "section_lang_audio": "Language & Audio",
+    "ui_language": "Interface Language",
+    "sync_audio_lang": "Automatically sync preferred audio language",
+    "fallback_original": "Fall back to original audio without prompting",
+    "section_batch": "Batch Behavior",
+    "section_portable": "Default Folder & Portability"
+  }
+}

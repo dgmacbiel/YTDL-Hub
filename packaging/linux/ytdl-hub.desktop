@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=YTDL-Hub
+Comment=Smart portable media downloader powered by yt-dlp
+Exec=ytdl-hub
+Icon=ytdl-hub
+Categories=AudioVideo;Network;
+Terminal=false

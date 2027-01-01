@@ -1,0 +1,60 @@
+{
+  "meta": {
+    "code": "pt-BR",
+    "name": "Português (Brasil)",
+    "audio_priority": ["pt-br", "pt"],
+    "audio_iso639_2": "por",
+    "audio_track_title": "Português (Brasil)"
+  },
+  "nav": {
+    "downloads": "Baixar Mídia",
+    "history": "Histórico",
+    "settings": "Configurações",
+    "logs": "Logs"
+  },
+  "sidebar": {
+    "language_system": "Sistema",
+    "binaries_title": "Status dos Binários",
+    "update_ytdlp": "Atualizar yt-dlp"
+  },
+  "quick_add": {
+    "placeholder": "Cole URLs ou arraste um arquivo .txt...",
+    "import_txt": "Importar .txt",
+    "add_queue": "Adicionar",
+    "start_all": "Iniciar Todos",
+    "pause_all": "Pausar Todos",
+    "clear_done": "Limpar Concluídos"
+  },
+  "modes": {
+    "best_vp9": "Melhor qualidade (VP9)",
+    "1080_h264": "Até 1080p (H.264)",
+    "audio_mp3": "Somente áudio (MP3)",
+    "yt_thumbs": "Thumbnails do YouTube"
+  },
+  "audio": {
+    "preferred": "Idioma preferido",
+    "original": "Áudio original"
+  },
+  "modals": {
+    "playlist_title": "Vídeo dentro de uma playlist",
+    "playlist_only_video": "Somente este vídeo",
+    "playlist_full": "Playlist inteira",
+    "apply_batch": "Aplicar a todos deste lote",
+    "missing_audio_title": "Áudio no idioma preferido não encontrado",
+    "missing_audio_body": "Não foi encontrada uma faixa em {lang} para este item.",
+    "detected_langs": "Idiomas detectados",
+    "download_original": "Baixar áudio original",
+    "yes_to_all": "Sim para todos do lote",
+    "skip_item": "Ignorar item",
+    "replace_title": "Substituir arquivo existente?",
+    "replace_body": "O arquivo atual só será substituído depois que a nova versão for validada."
+  },
+  "settings": {
+    "section_lang_audio": "Idioma e Áudio",
+    "ui_language": "Idioma da Interface",
+    "sync_audio_lang": "Sincronizar idioma preferido do áudio automaticamente",
+    "fallback_original": "Usar áudio original sem perguntar quando indisponível",
+    "section_batch": "Comportamento em Lote",
+    "section_portable": "Pasta Padrão e Portabilidade"
+  }
+}

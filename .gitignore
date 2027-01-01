@@ -1,0 +1,21 @@
+# Builds e artefatos
+build/
+dist/
+out/
+*.AppImage
+AppDir/
+
+# Binários baixados localmente durante desenvolvimento
+bin/
+tools/
+
+# Temporários do downloader e do sistema
+.ytdl-*
+*.part
+*.ytdl
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
