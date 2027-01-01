@@ -5,9 +5,10 @@ out/
 *.AppImage
 AppDir/
 
-# Binários baixados localmente durante desenvolvimento
+# Binários e SDKs baixados localmente durante desenvolvimento
 bin/
 tools/
+third_party/
 
 # Temporários do downloader e do sistema
 .ytdl-*

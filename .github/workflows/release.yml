@@ -9,11 +9,23 @@ on:
 permissions:
   contents: write
 
+env:
+  BAMBOUI_VERSION: v0.0.2
+
 jobs:
   build-linux-appimage:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Baixar SDK BamboUI (Linux x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p third_party/bamboui-linux
+          gh release download "${BAMBOUI_VERSION}" -R Scrakk-Team/bamboui \
+            -p "bambooui-linux-x64-${BAMBOUI_VERSION}.zip" -D /tmp --clobber
+          unzip -q "/tmp/bambooui-linux-x64-${BAMBOUI_VERSION}.zip" -d third_party/bamboui-linux
 
       - name: Build YTDL-Hub (Linux)
         run: |
@@ -22,13 +34,14 @@ jobs:
 
       - name: Preparar AppDir e binários portáteis
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/ytdl-hub/locales
+          mkdir -p AppDir/usr/bin AppDir/usr/lib AppDir/usr/share/ytdl-hub/locales
           cp -r locales/* AppDir/usr/share/ytdl-hub/locales/
           cp packaging/linux/AppRun AppDir/AppRun
           chmod +x AppDir/AppRun
           cp packaging/linux/ytdl-hub.desktop AppDir/ytdl-hub.desktop
           if [ -f assets/icon.png ]; then cp assets/icon.png AppDir/ytdl-hub.png; fi
           cp build/linux/ytdl-hub AppDir/usr/bin/ytdl-hub
+          cp third_party/bamboui-linux/bambooui-linux-x64/lib/libbamboo.so AppDir/usr/lib/libbamboo.so
 
           # Embute yt-dlp oficial para Linux
           curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux \
@@ -60,19 +73,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Baixar SDK BamboUI (Windows x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "third_party/bamboui-windows" | Out-Null
+          gh release download "$($env:BAMBOUI_VERSION)" -R Scrakk-Team/bamboui `
+            -p "bambooui-windows-x64-$($env:BAMBOUI_VERSION).zip" -D "$env:TEMP" --clobber
+          Expand-Archive -Path "$env:TEMP/bambooui-windows-x64-$($env:BAMBOUI_VERSION).zip" `
+            -DestinationPath "third_party/bamboui-windows" -Force
+
       - name: Build YTDL-Hub (Windows)
         shell: pwsh
         run: |
           cmake -B build/windows -DCMAKE_BUILD_TYPE=Release
           cmake --build build/windows --config Release --parallel
 
-      - name: Montar pacote portátil Windows (.exe + bin/)
+      - name: Montar pacote portátil Windows (.exe + bamboo.dll + bin/)
         shell: pwsh
         run: |
           $dist = "dist/YTDL-Hub-windows-x64"
           New-Item -ItemType Directory -Force -Path "$dist/bin", "$dist/locales" | Out-Null
           Copy-Item -Recurse locales/* "$dist/locales/"
           Copy-Item build/windows/Release/YTDL-Hub.exe "$dist/YTDL-Hub.exe"
+          Copy-Item third_party/bamboui-windows/bambooui-windows-x64/bin/bamboo.dll "$dist/bamboo.dll"
 
           # Baixa yt-dlp.exe oficial
           Invoke-WebRequest `

@@ -1,62 +1,85 @@
-#include "core/binary_locator.hpp"
-#include "core/fs_utils.hpp"
-#include "core/i18n.hpp"
-#include "core/url_parser.hpp"
+#include "ui/app_state.hpp"
+#include "ui/layout_sidebar.hpp"
+#include "ui/modals.hpp"
+#include "ui/theme_tokens.hpp"
+#include "ui/view_downloads.hpp"
+#include "ui/view_history.hpp"
+#include "ui/view_logs.hpp"
+#include "ui/view_settings.hpp"
 
-#include <iostream>
+#include <bamboo/bamboo.hpp>
 
-namespace {
-
-const char* origin_label(ytdl::core::BinaryOrigin origin) {
-    switch (origin) {
-        case ytdl::core::BinaryOrigin::BundledLocal: return "local/bundled";
-        case ytdl::core::BinaryOrigin::UserCache:    return "cache";
-        case ytdl::core::BinaryOrigin::SystemPath:   return "PATH";
-        case ytdl::core::BinaryOrigin::NotFound:     return "ausente";
-    }
-    return "?";
-}
-
-void print_binary(const ytdl::core::BinaryInfo& info) {
-    std::cout << "  - " << info.name << ": "
-              << (info.functional ? "OK" : (info.available ? "ERRO" : "NAO ENCONTRADO"));
-    if (!info.version.empty()) {
-        std::cout << " (" << info.version << ")";
-    }
-    if (!info.path.empty()) {
-        std::cout << " [" << origin_label(info.origin) << ": " << info.path.string() << "]";
-    }
-    std::cout << "\n";
-}
-
-} // namespace
+#include <atomic>
+#include <memory>
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
+    auto state = std::make_shared<ytdl::ui::AppState>();
+    state->init();
 
-    ytdl::core::I18n i18n;
-    i18n.init();
-
-    std::cout << "=== YTDL-Hub Core Self-Check ===\n";
-    std::cout << "Locale sistema: " << ytdl::core::I18n::detect_system_locale() << "\n";
-    std::cout << "Locale ativo:   " << i18n.active_meta().code
-              << " (" << i18n.active_meta().name << ")\n";
-    std::cout << "Audio priority: ";
-    for (std::size_t i = 0; i < i18n.active_meta().audio_priority.size(); ++i) {
-        if (i > 0) std::cout << ", ";
-        std::cout << i18n.active_meta().audio_priority[i];
+    // Se URLs ou arquivos .txt forem passados pela linha de comando, já adiciona à fila.
+    if (argc > 1) {
+        std::string combined;
+        for (int i = 1; i < argc; ++i) {
+            if (i > 1) combined.push_back(' ');
+            combined += argv[i];
+        }
+        state->url_input = combined;
+        state->add_urls_from_input();
     }
-    std::cout << "\n";
-    std::cout << "UI[nav.downloads]: " << i18n.t("nav.downloads") << "\n";
-    std::cout << "Downloads dir:  " << ytdl::core::default_downloads_dir().string() << "\n\n";
 
-    auto deps = ytdl::core::BinaryLocator::inspect_all();
-    std::cout << "Binarios (" << (deps.core_ready() ? "PRONTO" : "PENDENTE") << "):\n";
-    print_binary(deps.ytdlp);
-    print_binary(deps.ffmpeg);
-    print_binary(deps.ffprobe);
-    print_binary(deps.deno);
+    bamboo::WindowOptions options;
+    options.title = "YTDL-Hub";
+    options.width = 1180;
+    options.height = 740;
+    options.size_limits.min_width = 920;
+    options.size_limits.min_height = 600;
+    options.app.app_id = "io.github.dgmacbiel.ytdl_hub";
 
-    return deps.core_ready() ? 0 : 1;
+    auto last_seen_revision = std::make_shared<uint64_t>(0);
+    auto poll_armed = std::make_shared<bool>(false);
+
+    return bamboo::App::run(options, ytdl::ui::palette::make_theme(), [state, last_seen_revision, poll_armed](bamboo::Ui& ui) -> bamboo::Element {
+        // Mantém a UI sincronizada com progresso, logs e modais vindos da thread worker.
+        if (!*poll_armed && (state->worker_running.load() || state->updating_ytdlp.load())) {
+            *poll_armed = true;
+            ui.schedule_after(0.12f, [&ui, state, last_seen_revision, poll_armed]() {
+                *poll_armed = false;
+                uint64_t rev = state->revision.load();
+                if (rev != *last_seen_revision || state->worker_running.load() || state->updating_ytdlp.load()) {
+                    *last_seen_revision = rev;
+                    ui.request_repaint();
+                }
+            });
+        }
+
+        std::lock_guard<std::mutex> lock(state->mutex);
+        *last_seen_revision = state->revision.load();
+
+        auto shell = bamboo::row()
+            .size_full()
+            .bg(ytdl::ui::palette::kBgApp);
+
+        shell.child(ytdl::ui::build_sidebar(ui, *state));
+
+        switch (state->active_page) {
+            case ytdl::ui::NavPage::Downloads:
+                shell.child(ytdl::ui::build_downloads_view(ui, *state));
+                break;
+            case ytdl::ui::NavPage::History:
+                shell.child(ytdl::ui::build_history_view(ui, *state));
+                break;
+            case ytdl::ui::NavPage::Settings:
+                shell.child(ytdl::ui::build_settings_view(ui, *state));
+                break;
+            case ytdl::ui::NavPage::Logs:
+                shell.child(ytdl::ui::build_logs_view(ui, *state));
+                break;
+        }
+
+        if (state->modal.kind != ytdl::ui::ModalKind::None) {
+            shell.child(ytdl::ui::build_modal_overlay(ui, *state));
+        }
+
+        return shell;
+    });
 }
