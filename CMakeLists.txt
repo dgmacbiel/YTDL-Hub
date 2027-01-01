@@ -19,13 +19,13 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 set(CORE_SOURCES
     src/core/binary_locator.cpp
+    src/core/download_worker.cpp
     src/core/fs_utils.cpp
     src/core/i18n.cpp
+    src/core/media_validator.cpp
+    src/core/probe_engine.cpp
     src/core/process_runner.cpp
     src/core/url_parser.cpp
-    # src/core/download_worker.cpp
-    # src/core/media_validator.cpp
-    # src/core/probe_engine.cpp
 )
 
 set(UI_SOURCES
