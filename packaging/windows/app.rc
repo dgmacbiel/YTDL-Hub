@@ -1,7 +1,6 @@
 #include <winver.h>
 
-// Descomente quando assets/icon.ico for adicionado:
-// IDI_ICON1 ICON "../../assets/icon.ico"
+IDI_ICON1 ICON "../../assets/icon.ico"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION 0,1,0,0

@@ -70,11 +70,15 @@ set(UI_SOURCES
 
 if(WIN32)
     add_executable(YTDL-Hub WIN32 src/main.cpp ${CORE_SOURCES} ${UI_SOURCES} packaging/windows/app.rc)
+    target_compile_definitions(YTDL-Hub PRIVATE NOMINMAX)
     if(MSVC)
-        set_property(TARGET YTDL-Hub PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        # BamboUI (bamboo.dll) usa CRT dinâmico (/MD); /ENTRY:mainCRTStartup permite usar int main() com WIN32
+        target_compile_options(YTDL-Hub PRIVATE /utf-8)
+        target_link_options(YTDL-Hub PRIVATE /ENTRY:mainCRTStartup)
     elseif(MINGW)
         target_link_options(YTDL-Hub PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
+    target_link_libraries(YTDL-Hub PRIVATE shell32)
     # Copia bamboo.dll para o diretório do executável após o build
     add_custom_command(TARGET YTDL-Hub POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
