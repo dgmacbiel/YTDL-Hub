@@ -299,7 +299,7 @@ bamboo::Element build_downloads_view(bamboo::Ui& ui, AppState& state) {
 
     // 1) Quick Add bar
     bamboo::field::InputProps url_field;
-    url_field.name = "quick_add_url";
+    url_field.name = "quick_add_url_" + std::to_string(state.url_input_generation);
     url_field.value = state.url_input;
     url_field.placeholder = state.t("quick_add.placeholder");
     url_field.height = 40.0f;

@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,6 +41,7 @@ struct QueueItem {
     QueueStatus status = QueueStatus::Pending;
     std::string detail;
     std::filesystem::path output_path;
+    bool playlist_resolved = false;
 };
 
 struct LogEntry {
@@ -62,6 +64,7 @@ struct PendingModal {
     std::vector<std::string> detected_languages;
     bool has_multiple_urls = false;
     bool apply_to_all = false;
+    bool from_enqueue = false;
     bool answered = false;
 
     // Respostas possíveis
@@ -110,6 +113,7 @@ public:
 
     // Entradas e configurações
     std::string url_input;
+    int url_input_generation = 0;
     std::string output_dir_input;
     core::DownloadMode mode = core::DownloadMode::BestVP9;
     core::AudioPreference audio_pref = core::AudioPreference::PreferredLanguage;
@@ -139,9 +143,14 @@ public:
 private:
     void append_log_locked(core::LogLevel level, const std::string& message);
     void append_log(core::LogLevel level, const std::string& message);
+    void enqueue_parsed_urls_locked(const std::vector<std::string>& urls);
+    void process_pending_enqueue_locked();
+    bool is_playlist_already_queued_locked(const std::string& list_id) const;
     std::filesystem::path config_file_path() const;
     void join_worker();
 
+    std::vector<std::string> pending_enqueue_urls_;
+    std::optional<bool> pending_enqueue_playlist_choice_;
     std::thread worker_thread_;
     std::thread update_thread_;
 };

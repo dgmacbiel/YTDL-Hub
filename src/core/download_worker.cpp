@@ -683,12 +683,20 @@ ItemResult DownloadWorker::download_youtube_video_item(
         return ItemResult{ItemOutcome::FailedOutput, safe_title, "saída", {}};
     }
 
+    // Se só há uma faixa sem idioma rotulado (comum em músicas/vídeos BR),
+    // baixa direto sem interromper com modal. Pergunta apenas quando há
+    // múltiplas faixas ou um idioma diferente explicitamente detectado.
+    const bool has_non_preferred_indicator =
+        analysis.audio_track_count > 1 || !analysis.detected_languages.empty();
+
     if (config.audio_preference == AudioPreference::PreferredLanguage &&
         !use_preferred_audio && !allow_original_for_all) {
-        if (config.missing_audio_policy == MissingAudioPolicy::AlwaysSkip) {
+        if (!has_non_preferred_indicator) {
+            emit_log(callbacks, LogLevel::Info,
+                     "Faixa única sem idioma rotulado; baixando áudio padrão.");
+        } else if (config.missing_audio_policy == MissingAudioPolicy::AlwaysSkip) {
             return ItemResult{ItemOutcome::DeclinedByUser, safe_title, "", {}};
-        }
-        if (config.missing_audio_policy == MissingAudioPolicy::Ask && callbacks.on_ask_missing_audio) {
+        } else if (config.missing_audio_policy == MissingAudioPolicy::Ask && callbacks.on_ask_missing_audio) {
             auto decision = callbacks.on_ask_missing_audio(
                 safe_title, analysis.audio_track_count, analysis.detected_languages
             );

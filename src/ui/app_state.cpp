@@ -183,12 +183,101 @@ void AppState::set_language_preference(const std::string& pref) {
     save_config();
 }
 
+bool AppState::is_playlist_already_queued_locked(const std::string& list_id) const {
+    if (list_id.empty()) return false;
+    for (const auto& item : queue) {
+        auto existing_id = core::extract_playlist_id_from_url(item.raw_url);
+        if (existing_id && *existing_id == list_id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void AppState::enqueue_parsed_urls_locked(const std::vector<std::string>& urls) {
+    if (urls.empty()) return;
+    pending_enqueue_urls_.insert(pending_enqueue_urls_.end(), urls.begin(), urls.end());
+    process_pending_enqueue_locked();
+}
+
+void AppState::process_pending_enqueue_locked() {
+    auto add_item = [&](const std::string& url, bool resolved) {
+        QueueItem item;
+        item.id = next_item_id++;
+        item.raw_url = url;
+        item.title = url;
+        item.status = QueueStatus::Pending;
+        item.playlist_resolved = resolved;
+        queue.push_back(std::move(item));
+    };
+
+    int added_now = 0;
+    while (!pending_enqueue_urls_.empty()) {
+        std::string u = pending_enqueue_urls_.front();
+        if (core::is_video_in_playlist_url(u)) {
+            std::optional<bool> full_playlist_choice;
+            if (playlist_policy == core::PlaylistPolicy::VideoOnly) {
+                full_playlist_choice = false;
+            } else if (playlist_policy == core::PlaylistPolicy::FullPlaylist) {
+                full_playlist_choice = true;
+            } else if (pending_enqueue_playlist_choice_.has_value()) {
+                full_playlist_choice = *pending_enqueue_playlist_choice_;
+            }
+
+            if (!full_playlist_choice.has_value()) {
+                if (modal.kind == ModalKind::None) {
+                    modal = PendingModal{};
+                    modal.kind = ModalKind::VideoInPlaylist;
+                    modal.url = u;
+                    modal.has_multiple_urls = (pending_enqueue_urls_.size() > 1);
+                    modal.from_enqueue = true;
+                    ++revision;
+                }
+                break;
+            }
+
+            pending_enqueue_urls_.erase(pending_enqueue_urls_.begin());
+            if (!*full_playlist_choice) {
+                std::string clean_url = core::strip_playlist_params_from_url(u);
+                add_item(clean_url, true);
+                ++added_now;
+                append_log_locked(core::LogLevel::Info, "Usando apenas o vídeo: " + clean_url);
+            } else {
+                auto list_id = core::extract_playlist_id_from_url(u);
+                if (list_id && is_playlist_already_queued_locked(*list_id)) {
+                    append_log_locked(core::LogLevel::Warn,
+                                      "Playlist repetida já está na fila (" + *list_id + "); pulando.");
+                } else {
+                    add_item(u, true);
+                    ++added_now;
+                    append_log_locked(core::LogLevel::Info, "Adicionada playlist inteira à fila: " + u);
+                }
+            }
+        } else {
+            pending_enqueue_urls_.erase(pending_enqueue_urls_.begin());
+            add_item(u, true);
+            ++added_now;
+        }
+    }
+
+    if (added_now > 0) {
+        append_log_locked(core::LogLevel::Ok,
+                          std::to_string(added_now) + " URL(s) adicionada(s) à fila.");
+    }
+    if (pending_enqueue_urls_.empty()) {
+        pending_enqueue_playlist_choice_.reset();
+    }
+    ++revision;
+}
+
 void AppState::add_urls_from_input() {
     std::string raw;
     {
         std::lock_guard<std::mutex> lock(mutex);
         raw = url_input;
         url_input.clear();
+        ++url_input_generation;
+        ++revision;
     }
     if (raw.empty()) return;
 
@@ -197,19 +286,7 @@ void AppState::add_urls_from_input() {
     for (const auto& w : parsed.warnings) {
         append_log_locked(core::LogLevel::Warn, w);
     }
-    for (const auto& u : parsed.urls) {
-        QueueItem item;
-        item.id = next_item_id++;
-        item.raw_url = u;
-        item.title = u;
-        item.status = QueueStatus::Pending;
-        queue.push_back(std::move(item));
-    }
-    if (!parsed.urls.empty()) {
-        append_log_locked(core::LogLevel::Ok,
-                          std::to_string(parsed.urls.size()) + " URL(s) adicionada(s) à fila.");
-    }
-    ++revision;
+    enqueue_parsed_urls_locked(parsed.urls);
 }
 
 void AppState::import_txt_file(const std::string& file_path) {
@@ -219,17 +296,11 @@ void AppState::import_txt_file(const std::string& file_path) {
     for (const auto& w : parsed.warnings) {
         append_log_locked(core::LogLevel::Warn, w);
     }
-    for (const auto& u : parsed.urls) {
-        QueueItem item;
-        item.id = next_item_id++;
-        item.raw_url = u;
-        item.title = u;
-        item.status = QueueStatus::Pending;
-        queue.push_back(std::move(item));
+    if (!parsed.urls.empty()) {
+        append_log_locked(core::LogLevel::Info,
+                          "Lidas " + std::to_string(parsed.urls.size()) + " URL(s) de " + file_path);
     }
-    append_log_locked(core::LogLevel::Ok,
-                      "Importado " + std::to_string(parsed.urls.size()) + " URL(s) de " + file_path);
-    ++revision;
+    enqueue_parsed_urls_locked(parsed.urls);
 }
 
 void AppState::remove_queue_item(int item_id) {
@@ -268,8 +339,12 @@ void AppState::start_queue() {
     if (worker_running.load()) return;
     join_worker();
 
-    std::vector<int> pending_ids;
-    std::vector<std::string> pending_urls;
+    struct PendingJob {
+        int id = 0;
+        std::string url;
+        bool playlist_resolved = false;
+    };
+    std::vector<PendingJob> pending_jobs;
     core::DependencyReport local_deps;
     core::DownloadConfig cfg;
 
@@ -285,11 +360,10 @@ void AppState::start_queue() {
                 item.status = QueueStatus::Pending;
                 item.progress = 0.0;
                 item.detail.clear();
-                pending_ids.push_back(item.id);
-                pending_urls.push_back(item.raw_url);
+                pending_jobs.push_back(PendingJob{item.id, item.raw_url, item.playlist_resolved});
             }
         }
-        if (pending_ids.empty()) {
+        if (pending_jobs.empty()) {
             append_log_locked(core::LogLevel::Warn, "Nenhum item pendente na fila.");
             return;
         }
@@ -309,14 +383,18 @@ void AppState::start_queue() {
     worker_running = true;
     ++revision;
 
-    worker_thread_ = std::thread([this, pending_ids, pending_urls, local_deps, cfg]() {
+    worker_thread_ = std::thread([this, pending_jobs, local_deps, cfg]() {
         core::DownloadWorker worker(local_deps);
 
-        for (std::size_t idx = 0; idx < pending_ids.size(); ++idx) {
+        for (std::size_t idx = 0; idx < pending_jobs.size(); ++idx) {
             if (cancel_requested.load()) break;
 
-            const int qid = pending_ids[idx];
-            const std::string& raw_url = pending_urls[idx];
+            const int qid = pending_jobs[idx].id;
+            const std::string& raw_url = pending_jobs[idx].url;
+            core::DownloadConfig item_cfg = cfg;
+            if (pending_jobs[idx].playlist_resolved && core::is_video_in_playlist_url(raw_url)) {
+                item_cfg.playlist_policy = core::PlaylistPolicy::FullPlaylist;
+            }
 
             {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -390,7 +468,7 @@ void AppState::start_queue() {
                 return allow;
             };
 
-            auto summary = worker.run_batch({raw_url}, cfg, cb, &cancel_requested);
+            auto summary = worker.run_batch({raw_url}, item_cfg, cb, &cancel_requested);
 
             std::lock_guard<std::mutex> lock(mutex);
             for (const auto& r : summary.ok) history_ok.push_back(r);
@@ -437,13 +515,55 @@ void AppState::start_queue() {
 
 void AppState::resolve_playlist_modal(bool full_playlist, bool apply_to_all) {
     std::lock_guard<std::mutex> lock(mutex);
-    if (modal.kind == ModalKind::VideoInPlaylist) {
-        modal.bool_answer = full_playlist;
-        modal.apply_to_all = apply_to_all;
-        modal.answered = true;
-        modal_cv.notify_all();
-        ++revision;
+    if (modal.kind != ModalKind::VideoInPlaylist) {
+        return;
     }
+
+    if (modal.from_enqueue) {
+        modal.kind = ModalKind::None;
+        modal.from_enqueue = false;
+        if (apply_to_all) {
+            pending_enqueue_playlist_choice_ = full_playlist;
+        }
+        if (!pending_enqueue_urls_.empty()) {
+            std::string u = pending_enqueue_urls_.front();
+            pending_enqueue_urls_.erase(pending_enqueue_urls_.begin());
+            if (!full_playlist) {
+                std::string clean_url = core::strip_playlist_params_from_url(u);
+                QueueItem item;
+                item.id = next_item_id++;
+                item.raw_url = clean_url;
+                item.title = clean_url;
+                item.status = QueueStatus::Pending;
+                item.playlist_resolved = true;
+                queue.push_back(std::move(item));
+                append_log_locked(core::LogLevel::Ok, "Usando apenas o vídeo: " + clean_url);
+            } else {
+                auto list_id = core::extract_playlist_id_from_url(u);
+                if (list_id && is_playlist_already_queued_locked(*list_id)) {
+                    append_log_locked(core::LogLevel::Warn,
+                                      "Playlist repetida já está na fila (" + *list_id + "); pulando.");
+                } else {
+                    QueueItem item;
+                    item.id = next_item_id++;
+                    item.raw_url = u;
+                    item.title = u;
+                    item.status = QueueStatus::Pending;
+                    item.playlist_resolved = true;
+                    queue.push_back(std::move(item));
+                    append_log_locked(core::LogLevel::Ok, "Playlist inteira adicionada à fila: " + u);
+                }
+            }
+        }
+        process_pending_enqueue_locked();
+        return;
+    }
+
+    modal.bool_answer = full_playlist;
+    modal.apply_to_all = apply_to_all;
+    modal.answered = true;
+    modal_cv.notify_all();
+    ++revision;
 }
 
 void AppState::resolve_missing_audio_modal(core::MissingAudioDecision decision) {

@@ -78,6 +78,33 @@ bamboo::Element build_modal_overlay(bamboo::Ui& ui, AppState& state) {
                     ui.request_repaint();
                 }))
         );
+
+        if (state.modal.has_multiple_urls) {
+            bamboo::button::ButtonProps only_all_btn = full_btn;
+            only_all_btn.value = state.t("modals.playlist_only_video") + " (" + state.t("modals.apply_batch") + ")";
+            only_all_btn.size = 11.5f;
+            only_all_btn.height = 30.0f;
+
+            bamboo::button::ButtonProps full_all_btn = full_btn;
+            full_all_btn.value = state.t("modals.playlist_full") + " (" + state.t("modals.apply_batch") + ")";
+            full_all_btn.size = 11.5f;
+            full_all_btn.height = 30.0f;
+
+            card.child(
+                bamboo::row()
+                    .full_width()
+                    .justify_end()
+                    .gap(8.0f)
+                    .child(bamboo::button::build(only_all_btn).on_click([&ui, &state]() {
+                        state.resolve_playlist_modal(false, true);
+                        ui.request_repaint();
+                    }))
+                    .child(bamboo::button::build(full_all_btn).on_click([&ui, &state]() {
+                        state.resolve_playlist_modal(true, true);
+                        ui.request_repaint();
+                    }))
+            );
+        }
     } else if (state.modal.kind == ModalKind::MissingAudio) {
         card.child(
             bamboo::text(state.t("modals.missing_audio_title"))
